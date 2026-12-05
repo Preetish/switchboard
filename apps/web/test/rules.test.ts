@@ -138,12 +138,25 @@ describe("rule sentences", () => {
       { "form.company_size": { eq: "500" } }, // a number field compared as text
       { "form.country": { in: ["A, B"] } }, // a value with a comma
       { "form.country": { neq: "US" } },
+      { "form.country": { gt: 1 } }, // number comparison on a text field
       { "form.email_domain": { freeEmail: true } }, // not the email field
       { "attribution.referrer": { exists: true } }, // not a UTM or click field
       { "crm.contact.id": { exists: true } },
     ];
     for (const when of advanced) {
       expect(sentenceFromWhen(when, FIELDS)).toBeNull();
+    }
+  });
+
+  it("reads gt and lte on a number field as sentences and writes them back", () => {
+    const cases: [WhenClause, "more_than" | "at_most"][] = [
+      [{ "form.company_size": { gt: 1 } }, "more_than"],
+      [{ "form.company_size": { lte: 1 } }, "at_most"],
+    ];
+    for (const [when, operator] of cases) {
+      const sentence = sentenceFromWhen(when, FIELDS);
+      expect(sentence).toEqual({ source: "form.company_size", operator, value: "1" });
+      expect(whenFromSentence(sentence!, FIELDS)).toEqual(when);
     }
   });
 
@@ -186,6 +199,8 @@ describe("rule sentences", () => {
       "is",
       "any_of",
       "at_least",
+      "more_than",
+      "at_most",
       "exists",
     ]);
     expect(byId.get("form.country")?.operators).toEqual([
@@ -340,6 +355,16 @@ describe("ruleWarnings", () => {
         rule("a", { source: "form.company_size", operator: "at_least", value: "lots" }),
       ]).get("a"),
     ).toMatch(/needs a number/);
+    expect(
+      ruleWarnings([
+        rule("a", { source: "form.company_size", operator: "more_than", value: "lots" }),
+      ]).get("a"),
+    ).toBe(`"is more than" needs a number, like 500.`);
+    expect(
+      ruleWarnings([
+        rule("a", { source: "form.company_size", operator: "at_most", value: "lots" }),
+      ]).get("a"),
+    ).toBe(`"is at most" needs a number, like 500.`);
   });
 });
 
