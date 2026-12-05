@@ -65,6 +65,10 @@ Notable changes to Switchboard. The format follows
   kicker, and the section and its form now offset anchor jumps for the
   floating navbar like the other sections, so the heading and the form are
   no longer hidden underneath it.
+- The rule builder reads "is more than" (`gt`) and "is at most" (`lte`) on
+  number fields as sentences, so the demo's company size rules ("Company size
+  is at most 1", "Company size is more than 1") no longer show as advanced
+  rules. Saving them writes back the same `gt` and `lte` conditions.
 
 ## [0.2.1] — 2026-11-01
 

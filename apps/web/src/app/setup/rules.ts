@@ -22,12 +22,15 @@ import { URL_PARAMS } from "@switchboard/core/client";
  * Plain functions with no React or I/O, so the save path is unit tested.
  */
 
-export type Operator = "is" | "any_of" | "at_least" | "contains" | "exists";
+export type Operator =
+  "is" | "any_of" | "at_least" | "more_than" | "at_most" | "contains" | "exists";
 
 export const OPERATOR_LABELS: Record<Operator, string> = {
   is: "is",
   any_of: "is any of",
   at_least: "is at least",
+  more_than: "is more than",
+  at_most: "is at most",
   contains: "contains",
   exists: "exists",
 };
@@ -38,7 +41,22 @@ export const STRATEGY_LABELS: Record<Strategy, string> = {
 };
 
 const TEXT_OPERATORS: Operator[] = ["is", "any_of", "contains", "exists"];
-const NUMBER_OPERATORS: Operator[] = ["is", "any_of", "at_least", "exists"];
+const NUMBER_OPERATORS: Operator[] = [
+  "is",
+  "any_of",
+  "at_least",
+  "more_than",
+  "at_most",
+  "exists",
+];
+
+/** The operators that compare a number, and the engine operator each one writes. */
+const COMPARISONS = { at_least: "gte", more_than: "gt", at_most: "lte" } as const;
+type Comparison = keyof typeof COMPARISONS;
+
+function isComparison(operator: Operator): operator is Comparison {
+  return operator in COMPARISONS;
+}
 
 /** "Any lead": a rule with no conditions, which matches every lead. */
 export const ANY_LEAD = "any";
@@ -172,10 +190,15 @@ export function whenFromSentence(sentence: Sentence, fields: FormField[]): WhenC
             .map(scalar),
         },
       };
-    case "at_least": {
+    case "at_least":
+    case "more_than":
+    case "at_most":
       // A non-number is sent as typed, so the validator says what's wrong.
-      return { [path]: { gte: toScalar(sentence.value, true) as number } };
-    }
+      return {
+        [path]: {
+          [COMPARISONS[sentence.operator]]: toScalar(sentence.value, true) as number,
+        },
+      };
     case "contains":
       return { [path]: { contains: sentence.value.trim() } };
   }
@@ -208,6 +231,10 @@ export function sentenceFromWhen(when: WhenClause, fields: FormField[]): Sentenc
     sentence = { source: path, operator: "any_of", value: condition.in.join(", ") };
   } else if (condition.gte !== undefined) {
     sentence = { source: path, operator: "at_least", value: String(condition.gte) };
+  } else if (condition.gt !== undefined) {
+    sentence = { source: path, operator: "more_than", value: String(condition.gt) };
+  } else if (condition.lte !== undefined) {
+    sentence = { source: path, operator: "at_most", value: String(condition.lte) };
   } else if (condition.contains !== undefined) {
     sentence = { source: path, operator: "contains", value: String(condition.contains) };
   }
@@ -310,7 +337,8 @@ function matchesEveryLead(rule: RuleDraft): boolean {
 /**
  * Plain warnings per rule id: a rule below one that matches every lead never
  * runs (the validator rejects that), an empty value never matches, and
- * "is at least" needs a number (the validator only says "Invalid input").
+ * a number comparison ("is at least", "is more than", "is at most") needs a
+ * number (the validator only says "Invalid input").
  */
 export function ruleWarnings(rules: RuleDraft[]): Map<string, string> {
   const warnings = new Map<string, string>();
@@ -328,10 +356,13 @@ export function ruleWarnings(rules: RuleDraft[]): Map<string, string> {
     else if (rule.when.value.trim() === "")
       warnings.set(rule.id, "Add a value; this rule can't match without one.");
     else if (
-      rule.when.operator === "at_least" &&
+      isComparison(rule.when.operator) &&
       !Number.isFinite(Number(rule.when.value))
     ) {
-      warnings.set(rule.id, `"is at least" needs a number, like 500.`);
+      warnings.set(
+        rule.id,
+        `"${OPERATOR_LABELS[rule.when.operator]}" needs a number, like 500.`,
+      );
     }
   }
   return warnings;
